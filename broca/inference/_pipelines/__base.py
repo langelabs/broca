@@ -15,6 +15,7 @@ from typing import Any, ClassVar, Generic, TypeVar, cast, Sequence
 import torch
 
 from ...ai_model import AiModel
+from ...system.throughput import ThroughputHistory, ThroughputTracker, ThroughputUnit
 
 Runtime = TypeVar("Runtime")
 Input = TypeVar("Input")
@@ -44,6 +45,7 @@ class BasePipeline(ABC, Generic[Runtime, Input, Result]):
     """Own one lazily initialized runtime for an AI model configuration."""
 
     _max_batch_size: ClassVar[int] = 8
+    _throughput_unit: ClassVar[ThroughputUnit | None] = None
 
     def __init__(self, model: AiModel) -> None:
         """Store the configuration without importing a backend or loading weights.
@@ -51,6 +53,11 @@ class BasePipeline(ABC, Generic[Runtime, Input, Result]):
         :param model: Configuration for the pipeline's local model assets.
         """
         self.model = model
+        self._throughput = (
+            ThroughputTracker(model_id=model.id, unit=self._throughput_unit)
+            if self._throughput_unit is not None
+            else None
+        )
         self._compute_lock = RLock()
         self._runtime: Runtime | None = None
         self._context: AbstractContextManager[Runtime] | None = None
@@ -60,6 +67,21 @@ class BasePipeline(ABC, Generic[Runtime, Input, Result]):
         self._batch_results: dict[int, Future[Result]] = {}
         self._batch_indices = count()
         self._batch_worker_active = False
+
+    def throughput_history(self) -> ThroughputHistory | None:
+        """Read recent pipeline work independently of the model's compute lock.
+
+        :returns: The latest completed seconds, or None for an untracked pipeline.
+        """
+        return self._throughput.snapshot() if self._throughput is not None else None
+
+    def _record_throughput(self, value: int | float) -> None:
+        """Add completed work to this pipeline's current throughput bucket.
+
+        :param value: Number of tokens, images, or seconds of output produced.
+        """
+        if self._throughput is not None:
+            self._throughput.record(value)
 
     def is_loaded(self) -> bool:
         """Read the runtime state while inference can continue.

@@ -1,6 +1,7 @@
 """Exercise Gemma's text and multimodal inference entry point."""
 
 import asyncio
+from collections.abc import Callable
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -9,7 +10,7 @@ from llama_cpp.llama_chat_format import Gemma4ChatHandler
 from pydantic import ValidationError
 
 from broca.inference.text import types, _utils
-from broca.inference.text._pipeline import pipeline
+from broca.inference.text._pipeline import TextPipeline, pipeline
 
 
 @pytest.mark.parametrize("with_media", [False, True])
@@ -96,11 +97,12 @@ def test_build_text_result_separates_gemma_reasoning(
 
 
 def test_gemma_passes_images_and_audio_to_the_multimodal_handler(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, throughput_clock: Callable[[float], None]
 ) -> None:
     """Translate typed attachments and expose the generated chat result.
 
     :param monkeypatch: Replace the loaded native runtime with a call recorder.
+    :param throughput_clock: Close the second containing the handler's token usage.
     """
     handler = Mock(
         spec=Gemma4ChatHandler,
@@ -112,6 +114,7 @@ def test_gemma_passes_images_and_audio_to_the_multimodal_handler(
         },
     )
     runtime = Mock(chat_handler=handler)
+    pipeline = TextPipeline()
     monkeypatch.setattr(pipeline, "_runtime", runtime)
 
     result = asyncio.run(
@@ -138,6 +141,10 @@ def test_gemma_passes_images_and_audio_to_the_multimodal_handler(
     assert handler.call_args.kwargs["enable_thinking"] is True
     assert handler.call_args.kwargs["max_tokens"] == 2
     assert "END" in handler.call_args.kwargs["stop"]
+    throughput_clock(1)
+    history = pipeline.throughput_history()
+    assert history is not None
+    assert [sample.value for sample in history.samples] == [122]
 
 
 def test_single_inference_uses_one_batch_item(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -167,14 +174,18 @@ def test_single_inference_uses_one_batch_item(monkeypatch: pytest.MonkeyPatch) -
     "decode_status", [0, 1, -2], ids=["success", "cache_full", "failure"]
 )
 def test_batch_decodes_distinct_sequences_together_and_keeps_order(
-    monkeypatch: pytest.MonkeyPatch, decode_status: int
+    monkeypatch: pytest.MonkeyPatch,
+    decode_status: int,
+    throughput_clock: Callable[[float], None],
 ) -> None:
     """Exercise prompt chunking, output-row routing, slot reuse, and recovery.
 
     :param monkeypatch: Simulate model outputs at the native decoding boundary.
     :param decode_status: Status returned on the third native decode.
+    :param throughput_clock: Put each native decode in a separate second.
     """
     batches: list[list[tuple[int, int, int, bool]]] = []
+    pipeline = TextPipeline()
     runtime = Mock(metadata={"tokenizer.chat_template": "{{ messages[-1].content }}"})
     runtime.tokenize.side_effect = lambda prompt, **_: {
         b"Long prompt": [11, 12, 13],
@@ -219,6 +230,11 @@ def test_batch_decodes_distinct_sequences_together_and_keeps_order(
                 for i in range(batch.n_tokens)
             ]
         )
+        throughput_clock(1)
+        if len(batches) == 2:
+            history = pipeline.throughput_history()
+            assert history is not None
+            assert [sample.value for sample in history.samples] == [0, len(batches[0])]
         return decode_status if len(batches) == 3 else 0
 
     def sample(_sampler: object, _context: object, row: int) -> int:
@@ -250,11 +266,24 @@ def test_batch_decodes_distinct_sequences_together_and_keeps_order(
     if decode_status < 0:
         with pytest.raises(RuntimeError, match="status -2"):
             asyncio.run(collect())
+        throughput_clock(1)
+        history = pipeline.throughput_history()
+        assert history is not None
+        values = [sample.value for sample in history.samples]
+        assert values == [0, len(batches[0]), len(batches[1]), 0]
         assert clear.call_count == 2
         assert asyncio.run(pipeline.infer("Next")).text == "Next"
         return
 
     results = asyncio.run(collect())
+    throughput_clock(1)
+    history = pipeline.throughput_history()
+    assert history is not None
+    assert history.unit == "tokens_per_second"
+    assert [sample.value for sample in history.samples] == [0] + [
+        0 if index == 2 and decode_status else len(batch)
+        for index, batch in enumerate(batches)
+    ]
 
     assert [result.text for result in results] == ["Long", "Short", "Next"]
     assert [result.usage for result in results] == [

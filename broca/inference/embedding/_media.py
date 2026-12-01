@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import ctypes
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
 from io import BytesIO
 from math import floor
@@ -110,12 +110,16 @@ def _open_media_chunks(
 
 
 def embed_media(
-    runtime: Llama, inputs: Sequence[MediaEmbeddingInput]
+    runtime: Llama,
+    inputs: Sequence[MediaEmbeddingInput],
+    *,
+    record_tokens: Callable[[int], None],
 ) -> list[list[float]]:
     """Decode media sequences together as native token and slot capacity allows.
 
     :param runtime: Loaded EmbeddingGemma model and media projector.
     :param inputs: Encoded media inputs in desired output order.
+    :param record_tokens: Record the token count of each successful native batch.
     :returns: One pooled vector for each input, in the same order.
     :raises RuntimeError: If projection resources or pooled results are unavailable.
     :raises ValueError: If an input cannot be projected in one native microbatch.
@@ -144,6 +148,7 @@ def embed_media(
             with _open_media_chunks(item, projector, limit) as (chunks, size):
                 if total_tokens + size > limit or sequences >= sequence_limit:
                     vectors.extend(decode_media_batch(runtime, batch, sequences))
+                    record_tokens(total_tokens)
                     native.llama_batch_ext_clear(batch)
                     total_tokens = 0
                     sequences = 0
@@ -210,6 +215,7 @@ def embed_media(
                 sequences += 1
         if sequences:
             vectors.extend(decode_media_batch(runtime, batch, sequences))
+            record_tokens(total_tokens)
     finally:
         native.llama_batch_ext_free(batch)
     return vectors

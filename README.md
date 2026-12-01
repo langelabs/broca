@@ -84,6 +84,21 @@ The image and video defaults load quantized transformer weights from
 `unsloth/flux-3-image-klein-GGUF` and `unsloth/Wan2.2-TI2V-5B-GGUF`,
 respectively.
 
+### Read inference throughput
+
+Call `pipeline.throughput_history()` in Python or `GET /system/throughput` for
+the server process's configured pipelines. Each history has a model ID, a unit,
+and up to 300 completed one-second samples in chronological order. Each sample
+contains its start time in Unix seconds and the work recorded in that second.
+Idle seconds have a value of zero. Histories are held in memory and survive
+model unloads within the same process.
+
+Text and embeddings report tokens per second. Native text decoding and media
+embedding record each successful batch as it runs. Multimodal chat and text
+embedding record the backend's token totals when the call returns. Images report
+final images per second. Audio and video report playback seconds per second,
+credited in the second the encoded output finishes.
+
 ### Run the inference server with FastAPI
 
 Mount Broca's exported router in a FastAPI app. Save this as `app.py`.

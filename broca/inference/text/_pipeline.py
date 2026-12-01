@@ -28,6 +28,7 @@ class TextPipeline(LlamaPipeline[str | TextRequest, TextResult]):
     """Generate chat responses using the configured Gemma runtime."""
 
     _runtime_class = BatchLlama
+    _throughput_unit = "tokens_per_second"
 
     def __init__(self, model: AiModel = _model) -> None:
         """Initialize the pipeline with a compatible model configuration.
@@ -137,10 +138,14 @@ class TextPipeline(LlamaPipeline[str | TextRequest, TextResult]):
                 if not isinstance(response, dict):
                     raise RuntimeError("Expected a complete Gemma chat response.")
                 choice = response["choices"][0]
+                usage = response["usage"]
                 results[index] = build_text_result(
                     choice["message"]["content"] or "",
                     finish_reason=choice["finish_reason"],
-                    usage=response["usage"],
+                    usage=usage,
+                )
+                self._record_throughput(
+                    usage["prompt_tokens"] + usage["completion_tokens"]
                 )
                 continue
 
@@ -299,6 +304,7 @@ class TextPipeline(LlamaPipeline[str | TextRequest, TextResult]):
                     raise RuntimeError(
                         f"Gemma batch decode failed with status {status}."
                     )
+                self._record_throughput(batch.n_tokens)
 
                 finished: list[int] = []
                 for slot, row in outputs.items():

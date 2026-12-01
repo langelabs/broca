@@ -22,6 +22,8 @@ from ._utils import prepare_request
 class EmbeddingPipeline(LlamaPipeline[list[EmbeddingInput], EmbeddingResult]):
     """Embed text and media using the configured EmbeddingGemma runtime."""
 
+    _throughput_unit = "tokens_per_second"
+
     def __init__(self, model: AiModel = _model) -> None:
         """Initialize the pipeline with a compatible model configuration.
 
@@ -77,12 +79,18 @@ class EmbeddingPipeline(LlamaPipeline[list[EmbeddingInput], EmbeddingResult]):
                 else:
                     media.append(value)
 
-        text_vectors = (
-            cast(list[list[float]], runtime.embed(texts, truncate=False))
-            if texts
+        text_vectors: list[list[float]] = []
+        if texts:
+            text_vectors, token_count = cast(
+                tuple[list[list[float]], int],
+                runtime.embed(texts, truncate=False, return_count=True),
+            )
+            self._record_throughput(token_count)
+        media_vectors = (
+            embed_media(runtime, media, record_tokens=self._record_throughput)
+            if media
             else []
         )
-        media_vectors = embed_media(runtime, media) if media else []
         if len(text_vectors) != len(texts) or len(media_vectors) != len(media):
             raise RuntimeError(
                 "The model returned the wrong number of embedding vectors."

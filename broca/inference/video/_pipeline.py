@@ -17,6 +17,8 @@ from ._types import VideoOptions, VideoResult
 class VideoPipeline(WanPipeline[str, VideoResult]):
     """Generate video using the configured Wan runtime."""
 
+    _throughput_unit = "seconds_output_per_second"
+
     def __init__(self, model: AiModel = _model) -> None:
         """Initialize the pipeline with a compatible model configuration.
 
@@ -109,7 +111,7 @@ class VideoPipeline(WanPipeline[str, VideoResult]):
             for frame in frames:
                 container.mux(stream.encode(av.VideoFrame.from_image(frame)))
             container.mux(stream.encode())
-        return VideoResult(
+        video = VideoResult(
             data=output.getvalue(),
             media_type="video/mp4" if options.output_format == "mp4" else "video/webm",
             width=width,
@@ -118,6 +120,8 @@ class VideoPipeline(WanPipeline[str, VideoResult]):
             fps=float(rate),
             seed=seed,
         )
+        self._record_throughput(video.num_frames / video.fps)
+        return video
 
 
 pipeline = VideoPipeline()

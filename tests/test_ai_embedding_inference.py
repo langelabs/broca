@@ -1,6 +1,7 @@
 """Check request batching at the EmbeddingGemma pipeline boundary."""
 
 import asyncio
+from collections.abc import Callable, Sequence
 from unittest.mock import Mock
 
 import pytest
@@ -14,15 +15,17 @@ from broca.inference.embedding.types import (
     EmbeddingOptions,
     EmbeddingResult,
     ImageEmbeddingInput,
+    MediaEmbeddingInput,
 )
 
 
 def test_concurrent_requests_share_embedding_batches_and_keep_their_settings(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, throughput_clock: Callable[[float], None]
 ) -> None:
     """Format and flatten mixed inputs, then restore request order and dimensions.
 
     :param monkeypatch: Install a lightweight runtime at the native model boundary.
+    :param throughput_clock: Advance from text embedding to the media batch.
     """
     pipeline = EmbeddingPipeline(_model)
     prompts = {
@@ -32,12 +35,45 @@ def test_concurrent_requests_share_embedding_batches_and_keep_their_settings(
         "title: none | text: Fourth input": [4.0] + [0.0] * 767,
     }
     runtime = Mock()
-    runtime.embed.side_effect = lambda texts, **_: [prompts[text] for text in texts]
+
+    def embed_texts(
+        texts: list[str], *, truncate: bool, return_count: bool
+    ) -> tuple[list[list[float]], int]:
+        """Return deterministic vectors and the runtime's aggregate token count.
+
+        :param texts: Formatted text inputs.
+        :param truncate: Whether to truncate inputs to fit the batch.
+        :param return_count: Whether the caller requested aggregate token usage.
+        :returns: The requested vectors and aggregate token usage.
+        """
+        assert not truncate
+        assert return_count
+        return [prompts[text] for text in texts], 4 * len(texts)
+
+    runtime.embed.side_effect = embed_texts
     runtime.tokenize.return_value = [1, 2, 3, 4]
     monkeypatch.setattr(pipeline, "_runtime", runtime)
     image = ImageEmbeddingInput(data=b"image")
     audio = AudioEmbeddingInput(data=b"audio")
-    embed_media = Mock(return_value=[[0.0, 2.0] + [0.0] * 766, [2.0] + [0.0] * 767])
+
+    def embed_media(
+        _runtime: object,
+        inputs: Sequence[MediaEmbeddingInput],
+        *,
+        record_tokens: Callable[[int], None],
+    ) -> list[list[float]]:
+        """Simulate a media batch completing in the second after text embeddings.
+
+        :param _runtime: Placeholder native runtime.
+        :param inputs: The media inputs ordered across callers.
+        :param record_tokens: The sink for completed media batch work.
+        :returns: Deterministic vectors in media input order.
+        """
+        assert list(inputs) == [image, audio]
+        throughput_clock(1)
+        record_tokens(25)
+        return [[0.0, 2.0] + [0.0] * 766, [2.0] + [0.0] * 767]
+
     monkeypatch.setattr(embedding_pipeline, "embed_media", embed_media)
 
     async def collect() -> list[EmbeddingResult]:
@@ -57,11 +93,17 @@ def test_concurrent_requests_share_embedding_batches_and_keep_their_settings(
         )
 
     first, second, third = asyncio.run(collect())
+    throughput_clock(1)
+    history = pipeline.throughput_history()
+    assert history is not None
+    assert history.unit == "tokens_per_second"
+    assert [sample.value for sample in history.samples] == [16, 25]
 
-    runtime.embed.assert_called_once_with(list(prompts), truncate=False)
+    runtime.embed.assert_called_once_with(
+        list(prompts), truncate=False, return_count=True
+    )
     runtime.tokenize.assert_called_once_with(b"title: none | text: Fourth input")
     assert third.prompt_tokens == 4
-    embed_media.assert_called_once_with(runtime, [image, audio])
     assert first == EmbeddingResult(
         vectors=[
             [0.6, 0.8] + [0.0] * 766,

@@ -24,6 +24,8 @@ _ENCODINGS: dict[AudioFormat, tuple[str, str, AudioMediaType]] = {
 class AudioPipeline(BarkPipeline[str, AudioResult]):
     """Synthesize speech using the configured Bark runtime."""
 
+    _throughput_unit = "seconds_output_per_second"
+
     def __init__(self, model: AiModel = _model) -> None:
         """Initialize the pipeline with a compatible model configuration.
 
@@ -98,7 +100,7 @@ class AudioPipeline(BarkPipeline[str, AudioResult]):
             stream = container.add_stream(codec, rate=sample_rate, layout="mono")
             container.mux(stream.encode(frame))
             container.mux(stream.encode())
-        return AudioResult(
+        result = AudioResult(
             data=output.getvalue(),
             media_type=media_type,
             sample_rate=sample_rate,
@@ -106,6 +108,8 @@ class AudioPipeline(BarkPipeline[str, AudioResult]):
             duration_seconds=frame.samples / sample_rate,
             seed=seed,
         )
+        self._record_throughput(result.duration_seconds)
+        return result
 
 
 pipeline = AudioPipeline()
