@@ -4,10 +4,11 @@ import asyncio
 
 from ....inference import MODELS
 from .._response import ModelListResponse, ModelResponse
-from .._router import models_router
+from .._router import models_router, models_tool_group
 
 
 @models_router.get("")
+@models_tool_group.meshed
 async def list_models() -> ModelListResponse:
     """Return all configured models from the inference catalog.
 

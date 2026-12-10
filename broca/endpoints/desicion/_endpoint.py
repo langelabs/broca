@@ -25,10 +25,11 @@ from ._response import (
     PredicateAnswer,
     ScoreAnswer,
 )
-from ._router import decision_router
+from ._router import decision_router, decision_tool_group
 
 
 @decision_router.post("", response_model_exclude_none=True)
+@decision_tool_group.meshed
 async def create_decision(body: CreateDecisionRequest) -> DecisionResponse:
     """Evaluate predicate, choice, and score questions over shared evidence.
 

@@ -6,7 +6,7 @@ from fastapi import Depends, status
 from fastapi.responses import JSONResponse
 from .._request import ModelRequest
 from .._response import ModelDeletedResponse, ModelError, ModelErrorResponse
-from .._router import models_router
+from .._router import models_router, models_tool_group
 
 
 @models_router.delete(
@@ -16,6 +16,7 @@ from .._router import models_router
         status.HTTP_403_FORBIDDEN: {"model": ModelErrorResponse},
     },
 )
+@models_tool_group.meshed
 async def delete_model(request: Annotated[ModelRequest, Depends()]) -> JSONResponse:
     """Reject deletion of configured models from the read-only catalog.
 

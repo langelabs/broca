@@ -11,7 +11,7 @@ from .._events import event_frame
 from .._inference import require_loaded_model, run_inference
 from ._request import SpeechRequest
 from ._response import SpeechResponse
-from ._router import audio_router
+from ._router import audio_router, audio_tool_group
 
 
 @audio_router.post(
@@ -29,6 +29,7 @@ from ._router import audio_router
         }
     },
 )
+@audio_tool_group.meshed
 async def create_speech(body: SpeechRequest) -> Response:
     """Generate speech and return encoded audio or server-sent events.
 

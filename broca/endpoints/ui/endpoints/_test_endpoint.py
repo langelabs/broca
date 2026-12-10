@@ -19,12 +19,13 @@ from ....inference import (
 )
 from ....inference.decision.types import DecisionRequest
 from .._request import ModelTestRequest
-from .._router import ui_router
+from .._router import ui_router, ui_tool_group
 
 logger = logging.getLogger(__name__)
 
 
 @ui_router.post("/{modality}")
+@ui_tool_group.meshed
 async def run_model_test(modality: ModelModality, body: ModelTestRequest) -> Response:
     """Invoke the modality's public inference function using a minimal test input.
 

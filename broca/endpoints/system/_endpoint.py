@@ -2,15 +2,18 @@
 
 from typing import Annotated
 
+import torch
 from fastapi import Query
 
 from ._request import SystemRequest
 from ._response import SystemResponse
-from ._router import system_router
-import torch
+from ._router import system_router, system_tool_group
+from ._threading import run_in_worker_thread
 
 
 @system_router.get("")
+@system_tool_group.meshed
+@run_in_worker_thread
 def get_system(_request: Annotated[SystemRequest, Query()]) -> SystemResponse:
     """Read the current GPU memory metrics in a worker thread.
 

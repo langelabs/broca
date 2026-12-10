@@ -25,7 +25,7 @@ from ._response import (
     ChatCompletionResponse,
     ChatCompletionUsage,
 )
-from ._router import text_router
+from ._router import text_router, text_tool_group
 
 
 @text_router.post(
@@ -34,6 +34,7 @@ from ._router import text_router
     response_model_exclude_none=True,
     responses={200: {"content": {"text/event-stream": {"schema": {"type": "string"}}}}},
 )
+@text_tool_group.meshed
 async def create_chat_completion(
     body: ChatCompletionRequest,
 ) -> ChatCompletionResponse | StreamingResponse:

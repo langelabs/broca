@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 
 from ....ai_model import ModelModality
 from .._paths import SCRIPTS_DIR
-from .._router import ui_router
+from .._router import ui_router, ui_tool_group
 
 ASSETS = frozenset(
     ("load-test.js", *(f"{modality}.js" for modality in get_args(ModelModality)))
@@ -15,6 +15,7 @@ ASSETS = frozenset(
 
 
 @ui_router.get("/assets/load-tests/{filename}", response_class=FileResponse)
+@ui_tool_group.meshed
 async def get_load_test_asset(filename: str) -> FileResponse:
     """Return a load-test JavaScript module.
 

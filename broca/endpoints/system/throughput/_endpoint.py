@@ -6,12 +6,15 @@ from fastapi import Query
 
 from ....inference import MODELS, get_pipeline
 from ....system.throughput import ThroughputHistory
+from .._threading import run_in_worker_thread
 from ._request import ThroughputRequest
 from ._response import ThroughputResponse
-from ._router import throughput_router
+from ._router import throughput_router, throughput_tool_group
 
 
 @throughput_router.get("")
+@throughput_tool_group.meshed
+@run_in_worker_thread
 def get_throughput(
     _request: Annotated[ThroughputRequest, Query()],
 ) -> ThroughputResponse:
