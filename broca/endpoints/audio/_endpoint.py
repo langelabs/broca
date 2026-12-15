@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from ...inference import audio
 from ...inference.audio._types import AudioOptions, AudioVoice
 from .._events import event_frame
-from .._inference import require_loaded_model, run_inference
+from .._inference import meshed_inference, require_loaded_model, run_inference
 from ._request import SpeechRequest
 from ._response import SpeechResponse
 from ._router import audio_router, audio_tool_group
@@ -29,7 +29,7 @@ from ._router import audio_router, audio_tool_group
         }
     },
 )
-@audio_tool_group.meshed
+@meshed_inference(audio_tool_group, audio._model)
 async def create_speech(body: SpeechRequest) -> Response:
     """Generate speech and return encoded audio or server-sent events.
 

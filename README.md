@@ -158,6 +158,20 @@ node --test tests/*.mjs
 uv build
 ```
 
+For joint development with a sibling Mesh checkout, install its Python package
+in Broca's environment in editable mode.
+
+```bash
+uv sync --locked
+uv pip install -e '../mesh/mesh/python[fastapi]'
+uv run --no-sync pytest -q
+```
+
+New Python processes pick up changes in the Mesh checkout. Use `--no-sync` to
+keep the editable installation when running Broca commands. A regular `uv sync`
+restores the published version from `uv.lock`, which currently uses the legacy
+tool decorator.
+
 The benchmarks use an OpenAI-compatible server on `http://127.0.0.1:8080/v1`.
 With a compatible server running, use
 `uv run --group benchmarks python tests/benchmarks/gemma_4_llama_cpp.py` or

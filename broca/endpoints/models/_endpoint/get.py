@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import Depends, status
 from fastapi.responses import JSONResponse
 
+from ..._mesh import meshed_endpoint
 from .._catalog import find_model
 from .._request import ModelRequest
 from .._response import ModelErrorResponse, ModelResponse
@@ -16,7 +17,7 @@ from .._router import models_router, models_tool_group
     response_model=ModelResponse,
     responses={status.HTTP_404_NOT_FOUND: {"model": ModelErrorResponse}},
 )
-@models_tool_group.meshed
+@meshed_endpoint(models_tool_group)
 async def retrieve_model(
     request: Annotated[ModelRequest, Depends()],
 ) -> ModelResponse | JSONResponse:

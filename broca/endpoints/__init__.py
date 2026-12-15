@@ -1,6 +1,8 @@
 """Compose the FastAPI routers and Mesh tool groups for Broca."""
 
 from fastapi import APIRouter
+from mesh.connections.fastapi import create_mesh_router
+from mesh.router import MeshRouter
 from mesh.tool_group import MeshToolGroup
 
 from .audio import audio_router, audio_tool_group
@@ -43,3 +45,7 @@ router.include_router(ui_router)
 
 tool_group.add_tool_group(ai_tool_group)
 tool_group.add_tool_group(ui_tool_group)
+
+_mesh_node = MeshRouter()
+_mesh_node.add_tool_group(tool_group)
+mesh_router = create_mesh_router(_mesh_node)
