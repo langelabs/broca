@@ -6,10 +6,10 @@ from fastapi import Form, HTTPException
 
 from ...inference import video
 from ...inference.video._types import VideoOptions
-from .._inference import require_loaded_model, run_inference
+from .._inference import meshed_inference, require_loaded_model, run_inference
 from ._request import VideoRequest
 from ._response import VideoResponse
-from ._router import video_router
+from ._router import video_router, video_tool_group
 
 _MAX_REFERENCE_BYTES = 10 * 1024 * 1024
 
@@ -23,6 +23,7 @@ _MAX_REFERENCE_BYTES = 10 * 1024 * 1024
         }
     },
 )
+@meshed_inference(video_tool_group, video._model)
 async def create_video(
     body: Annotated[VideoRequest, Form(media_type="multipart/form-data")],
 ) -> VideoResponse:

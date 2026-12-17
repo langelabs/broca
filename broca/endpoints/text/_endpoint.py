@@ -17,7 +17,7 @@ from ...inference.text.types import (
     TextRequest,
 )
 from .._events import event_frame
-from .._inference import require_loaded_model, run_inference
+from .._inference import meshed_inference, require_loaded_model, run_inference
 from ._request import ChatCompletionRequest
 from ._response import (
     ChatCompletionChoice,
@@ -25,7 +25,7 @@ from ._response import (
     ChatCompletionResponse,
     ChatCompletionUsage,
 )
-from ._router import text_router
+from ._router import text_router, text_tool_group
 
 
 @text_router.post(
@@ -34,6 +34,7 @@ from ._router import text_router
     response_model_exclude_none=True,
     responses={200: {"content": {"text/event-stream": {"schema": {"type": "string"}}}}},
 )
+@meshed_inference(text_tool_group, text._model)
 async def create_chat_completion(
     body: ChatCompletionRequest,
 ) -> ChatCompletionResponse | StreamingResponse:

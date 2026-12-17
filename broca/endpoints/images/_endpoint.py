@@ -8,10 +8,10 @@ from fastapi.responses import StreamingResponse
 
 from ...inference import images
 from ...inference.images.types import ImageOptions, RasterFormat
-from .._inference import require_loaded_model, run_inference
+from .._inference import meshed_inference, require_loaded_model, run_inference
 from ._request import ImageGenerationRequest
 from ._response import GeneratedImage, ImageGenerationResponse
-from ._router import images_router
+from ._router import images_router, images_tool_group
 from ._stream import ImageEventStream
 
 
@@ -21,6 +21,7 @@ from ._stream import ImageEventStream
     response_model_exclude_none=True,
     responses={200: {"content": {"text/event-stream": {"schema": {"type": "string"}}}}},
 )
+@meshed_inference(images_tool_group, images._model)
 async def create_image(
     body: ImageGenerationRequest,
 ) -> ImageGenerationResponse | StreamingResponse:

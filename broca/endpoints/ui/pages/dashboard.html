@@ -29,10 +29,53 @@
 </head>
 <body class="min-h-screen bg-black p-4 text-white sm:p-8">
 <main>
-    <header class="mb-16 flex flex-wrap items-baseline justify-between gap-4">
+    <header class="mb-6 flex flex-wrap items-baseline justify-between gap-4">
         <h1 class="text-5xl font-bold">Broca</h1>
         <a href="/tests/load" class="underline underline-offset-4">Load tests</a>
     </header>
+
+    <section id="throughput" class="mb-6" aria-labelledby="throughput-heading">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 id="throughput-heading" class="text-xl font-semibold">Throughput</h2>
+            <select id="throughput-pipeline" aria-label="Pipeline"
+                    class="border border-white bg-black px-2 py-1 text-sm text-white">
+                <option value="text">Text</option>
+                <option value="embedding">Embeddings</option>
+                <option value="image">Images</option>
+                <option value="audio">Audio</option>
+                <option value="video">Video</option>
+            </select>
+        </div>
+        <div class="mb-2 flex justify-between gap-2 text-sm tabular-nums">
+            <span id="throughput-unit"></span>
+            <span id="throughput-latest">Latest —</span>
+        </div>
+        <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2">
+            <div class="flex flex-col justify-between text-right text-xs leading-none tabular-nums text-neutral-300"
+                 aria-hidden="true">
+                <span id="throughput-maximum">—</span>
+                <span id="throughput-midpoint">—</span>
+                <span>0</span>
+            </div>
+            <svg id="throughput-chart" class="h-32 w-full overflow-visible sm:h-40"
+                 viewBox="0 0 300 100" preserveAspectRatio="none" role="img"
+                 aria-labelledby="throughput-chart-title" aria-describedby="throughput-chart-description">
+                <title id="throughput-chart-title">Throughput over the last five minutes</title>
+                <desc id="throughput-chart-description">Waiting for throughput samples.</desc>
+                <path d="M0 0H300 M0 50H300 M0 100H300" fill="none" stroke="currentColor"
+                      class="text-neutral-700" vector-effect="non-scaling-stroke" />
+                <polyline id="throughput-line" fill="none" stroke="currentColor" stroke-width="2"
+                          stroke-linejoin="round" class="text-sky-300" vector-effect="non-scaling-stroke" />
+                <path id="throughput-marker" fill="none" stroke="currentColor" stroke-width="5"
+                      stroke-linecap="round" class="text-sky-300" vector-effect="non-scaling-stroke" />
+            </svg>
+            <div class="col-start-2 flex justify-between text-xs text-neutral-300" aria-hidden="true">
+                <span>5 min ago</span>
+                <span>Latest second</span>
+            </div>
+        </div>
+        <p id="throughput-status" class="mt-2 text-sm text-neutral-300 empty:hidden" role="status">Loading throughput…</p>
+    </section>
 
     <section class="mb-6" aria-label="VRAM">
         <div class="mb-2 flex justify-between gap-4 text-sm tabular-nums">
@@ -80,6 +123,7 @@
 
 <script type="module">
     import { catalogUrl, requestJson, setModelLoaded } from "/assets/model-api.js";
+    import { setThroughputModels } from "/assets/throughput-chart.js";
 
     const rows = document.querySelector("#models");
     const template = document.querySelector("#model-row");
@@ -164,13 +208,17 @@
     }
 
     let refreshingModels = false;
-    /** Refresh the catalog without overwriting a more recent action result. */
+    /**
+     * Refresh the catalog without overwriting a more recent action result.
+     * @returns {Promise<void>}
+     */
     async function refreshModels() {
         if (refreshingModels) return;
         refreshingModels = true;
         const revisions = new Map([...modelRows].map(([id, entry]) => [id, entry.revision]));
         try {
             const { data: models } = await requestJson(catalogUrl);
+            setThroughputModels(models);
             if (!modelRows.size) status.textContent = "";
             for (const model of models) {
                 let entry = modelRows.get(model.id);

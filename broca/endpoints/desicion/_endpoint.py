@@ -15,7 +15,7 @@ from ...inference.decision.types import (
     ScoreCandidate,
     ScoreDecision,
 )
-from .._inference import require_loaded_model, run_inference
+from .._inference import meshed_inference, require_loaded_model, run_inference
 from ._request import CreateDecisionRequest, DecisionImage, DecisionToolOutput
 from ._response import (
     ChoiceAnswer,
@@ -25,10 +25,11 @@ from ._response import (
     PredicateAnswer,
     ScoreAnswer,
 )
-from ._router import decision_router
+from ._router import decision_router, decision_tool_group
 
 
 @decision_router.post("", response_model_exclude_none=True)
+@meshed_inference(decision_tool_group, decision._model)
 async def create_decision(body: CreateDecisionRequest) -> DecisionResponse:
     """Evaluate predicate, choice, and score questions over shared evidence.
 

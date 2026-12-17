@@ -1,6 +1,7 @@
 """Encode Bark output into the formats exposed by the speech endpoint."""
 
 import asyncio
+from collections.abc import Callable
 from io import BytesIO
 from unittest.mock import Mock
 
@@ -28,6 +29,7 @@ def test_bark_audio_encodings(
     output_format: AudioFormat,
     media_type: str,
     demuxer: str,
+    throughput_clock: Callable[[float], None],
 ) -> None:
     """Verify that each generated audio payload can be decoded.
 
@@ -35,6 +37,7 @@ def test_bark_audio_encodings(
     :param output_format: Audio encoding passed to the pipeline.
     :param media_type: MIME type expected from the pipeline.
     :param demuxer: Container reader used to verify the encoded bytes.
+    :param throughput_clock: Close the second containing the encoded audio.
     """
     runtime = Mock()
     runtime.processor.return_value = {}
@@ -53,3 +56,8 @@ def test_bark_audio_encodings(
     assert result.duration_seconds == 0.5
     with av.open(BytesIO(result.data), format=demuxer) as container:
         assert next(container.decode(audio=0)).samples > 0
+    throughput_clock(1)
+    history = pipeline.throughput_history()
+    assert history is not None
+    assert history.unit == "seconds_output_per_second"
+    assert [sample.value for sample in history.samples] == [0.5]

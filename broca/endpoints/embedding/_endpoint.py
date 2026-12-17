@@ -8,13 +8,14 @@ from pydantic import ValidationError
 
 from ...inference import embedding
 from ...inference.embedding.types import EmbeddingInput, EmbeddingOptions
-from .._inference import require_loaded_model, run_inference
+from .._inference import meshed_inference, require_loaded_model, run_inference
 from ._request import EmbeddingRequest
 from ._response import EmbeddingData, EmbeddingResponse, EmbeddingUsage
-from ._router import embedding_router
+from ._router import embedding_router, embedding_tool_group
 
 
 @embedding_router.post("")
+@meshed_inference(embedding_tool_group, embedding._model)
 async def create_embeddings(body: EmbeddingRequest) -> EmbeddingResponse:
     """Embed a text input or a batch of text inputs.
 

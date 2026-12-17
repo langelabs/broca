@@ -1,17 +1,33 @@
 """Shared model checks and error handling for inference endpoints."""
 
 import logging
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
 from typing import TypeVar
 
 from fastapi import HTTPException
+from mesh.tool_group import MeshToolGroup
 from PIL import UnidentifiedImageError
 
 from ..ai_model import AiModel
 from ..inference import is_model_loaded
+from ._mesh import Endpoint, meshed_endpoint
 
 logger = logging.getLogger(__name__)
 Result = TypeVar("Result")
+
+
+def meshed_inference(
+    group: MeshToolGroup, model: AiModel
+) -> Callable[[Endpoint], Endpoint]:
+    """Register an inference tool whose Mesh availability follows its runtime.
+
+    :param group: Mesh tool group for the inference modality.
+    :param model: Configured model used by the endpoint.
+    :returns: The distributed decorator when supported, or the legacy Mesh decorator.
+    """
+    return meshed_endpoint(
+        group, enabled=lambda: is_model_loaded(model), distributed=True
+    )
 
 
 def require_loaded_model(model: AiModel, requested_id: str | None) -> None:

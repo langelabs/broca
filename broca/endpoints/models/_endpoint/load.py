@@ -8,10 +8,11 @@ from fastapi import Path, status
 from fastapi.responses import JSONResponse
 
 from ....inference import get_pipeline
+from ..._mesh import meshed_endpoint
 from .._catalog import find_model
 from .._request import ModelLoadedRequest
 from .._response import ModelError, ModelErrorResponse, ModelLoadedResponse
-from .._router import models_router
+from .._router import models_router, models_tool_group
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +26,7 @@ logger = logging.getLogger(__name__)
         status.HTTP_503_SERVICE_UNAVAILABLE: {"model": ModelErrorResponse},
     },
 )
+@meshed_endpoint(models_tool_group)
 async def set_model_loaded(
     model_id: Annotated[str, Path(min_length=1)],
     request: ModelLoadedRequest,

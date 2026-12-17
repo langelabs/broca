@@ -38,6 +38,7 @@ class ImagePipeline(Flux3Pipeline[str, ImageResult]):
 
     # FLUX generates one image at a time. Publish each final result independently.
     _max_batch_size = 1
+    _throughput_unit = "images_per_second"
 
     def __init__(self, model: AiModel = _model) -> None:
         """Initialize the pipeline with a compatible model configuration.
@@ -143,7 +144,7 @@ class ImagePipeline(Flux3Pipeline[str, ImageResult]):
                 )[0]
         finally:
             flux_step_callback.reset(token)
-        return ImageResult(
+        result = ImageResult(
             data=_encode_image(image, options.output_format),
             media_type=cast(
                 Literal["image/png", "image/jpeg", "image/webp"],
@@ -153,6 +154,8 @@ class ImagePipeline(Flux3Pipeline[str, ImageResult]):
             height=image.height,
             seed=seed,
         )
+        self._record_throughput(1)
+        return result
 
 
 pipeline = ImagePipeline()
