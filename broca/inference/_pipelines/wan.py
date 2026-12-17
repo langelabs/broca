@@ -34,7 +34,7 @@ class WanPipeline(DiffusersPipeline["WanRuntime", Input, Result]):
         :returns: The runtime that shares the loaded text-to-video components.
         :raises RuntimeError: If the model is not loaded.
         """
-        with self._lock:
+        with self._compute_lock:
             if self._image_runtime is None:
                 raise RuntimeError("Call load() before accessing the pipeline runtime.")
             return self._image_runtime

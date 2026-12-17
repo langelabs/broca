@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt
 
+from .._usage import MediaUsage
+
 RasterFormat = Literal["png", "jpeg", "webp"]
 ImagePreviewCallback = Callable[[int, bytes], None]
 
@@ -33,3 +35,4 @@ class ImageResult(BaseModel):
     width: PositiveInt
     height: PositiveInt
     seed: NonNegativeInt | None = None
+    usage: MediaUsage | None = None

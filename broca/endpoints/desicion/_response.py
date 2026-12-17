@@ -84,7 +84,7 @@ class DecisionUsage(BaseModel):
 
 
 class DecisionResponse(BaseModel):
-    """Return typed answers in question order with usage when available."""
+    """Return typed answers in question order and measured usage."""
 
     model: str
     answers: list[
@@ -93,4 +93,4 @@ class DecisionResponse(BaseModel):
             Field(discriminator="type"),
         ]
     ]
-    usage: DecisionUsage | None = None
+    usage: DecisionUsage

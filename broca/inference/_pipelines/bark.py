@@ -12,11 +12,34 @@ from transformers import BarkModel, BarkProcessor
 from .__base import BasePipeline, Input, Result
 
 
+class BarkSpeechModel(BarkModel):
+    """Track the number of acoustic codes decoded into the speech output."""
+
+    output_tokens: int = 0
+
+    def codec_decode(
+        self, fine_output: torch.Tensor, output_lengths: torch.Tensor | None = None
+    ) -> torch.Tensor | list[torch.Tensor]:
+        """Decode the generated audio codes and record the unpadded code count.
+
+        :param fine_output: Acoustic codes shaped as batch, codebooks, and frames.
+        :param output_lengths: Optional unpadded frame counts per batch entry.
+        :returns: The decoded waveform or a list of unpadded waveforms.
+        """
+        audio = super().codec_decode(fine_output, output_lengths)
+        self.output_tokens = (
+            fine_output.numel()
+            if output_lengths is None
+            else fine_output.shape[1] * int(output_lengths.sum().item())
+        )
+        return audio
+
+
 @dataclass(frozen=True, slots=True)
 class BarkRuntime:
     """Hold the speech generator and processor for one loaded Bark model."""
 
-    model: BarkModel
+    model: BarkSpeechModel
     processor: BarkProcessor
 
 
@@ -34,7 +57,7 @@ class BarkPipeline(BasePipeline[BarkRuntime, Input, Result]):
         device = self.get_device()
         dtype = self.get_dtype(config.dtype, torch.float32)
         processor = BarkProcessor.from_pretrained(path, local_files_only=True)
-        model = BarkModel.from_pretrained(
+        model = BarkSpeechModel.from_pretrained(
             path,
             dtype=dtype,
             local_files_only=True,

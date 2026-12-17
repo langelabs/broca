@@ -11,6 +11,8 @@ from pydantic import (
     PositiveInt,
 )
 
+from .._usage import MediaUsage
+
 
 class VideoOptions(BaseModel):
     """Override generation defaults; dimensions and frames follow model limits."""
@@ -44,3 +46,4 @@ class VideoResult(BaseModel):
     num_frames: PositiveInt
     fps: PositiveFloat
     seed: NonNegativeInt | None = None
+    usage: MediaUsage | None = None

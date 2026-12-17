@@ -1,18 +1,36 @@
-"""Check release version validation and safe image publishing retries."""
+"""Check packaged startup, release validation, and image publishing retries."""
 
 import json
 import os
 from pathlib import Path
+from runpy import run_module
 import subprocess
 import sys
+from unittest.mock import Mock
 
 import pytest
+import uvicorn
+
+from broca import broca_app
 
 
 SCRIPTS = Path(__file__).resolve().parents[1] / ".github" / "scripts"
 IMAGE = "docker.io/lange-labs/mesh:0.1.0"
 REVISION = "a" * 40
 DIGEST = "sha256:" + "b" * 64
+
+
+def test_packaged_server_entry_point(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Launch the packaged FastAPI app through Broca's module entry point.
+
+    :param monkeypatch: Replaces Uvicorn's blocking server loop.
+    """
+    run = Mock()
+    monkeypatch.setattr(uvicorn, "run", run)
+
+    run_module("broca", run_name="__main__", alter_sys=True)
+
+    run.assert_called_once_with(broca_app, host="0.0.0.0", port=9001)
 
 
 @pytest.mark.parametrize(

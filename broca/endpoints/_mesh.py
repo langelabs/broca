@@ -10,7 +10,10 @@ from typing import TypeVar, Union, get_args, get_origin, get_type_hints
 from fastapi import Response
 from fastapi.responses import StreamingResponse
 from mesh.tool_group import MeshToolGroup
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from ..inference._usage import MediaUsage
+from ._usage import USAGE_HEADER
 
 Endpoint = TypeVar("Endpoint", bound=Callable[..., Awaitable[object]])
 _supports_tool_options = "enabled" in signature(MeshToolGroup.meshed).parameters
@@ -22,6 +25,9 @@ class MeshHttpResponse(BaseModel):
     status_code: int
     media_type: str | None
     body_base64: str
+    usage: MediaUsage | None = Field(
+        default=None, exclude_if=lambda usage: usage is None
+    )
 
 
 def meshed_endpoint(
@@ -76,10 +82,12 @@ def meshed_endpoint(
             if isinstance(result, StreamingResponse):
                 raise ValueError("Mesh tools require a buffered response.")
             if isinstance(result, Response):
+                usage = result.headers.get(USAGE_HEADER)
                 return MeshHttpResponse(
                     status_code=result.status_code,
                     media_type=result.headers.get("content-type"),
                     body_base64=b64encode(result.body).decode("ascii"),
+                    usage=MediaUsage.model_validate_json(usage) if usage else None,
                 )
             return result
 

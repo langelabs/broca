@@ -14,6 +14,7 @@ from starlette.types import Send
 from ...inference import images
 from ...inference.images.types import ImageOptions
 from .._events import event_frame
+from ._response import ImageUsage
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +55,7 @@ class ImageEventStream(StreamingResponse):
         options: ImageOptions,
         partial_images: int,
     ) -> AsyncGenerator[str, None]:
-        """Yield bounded preview frames followed by the final image or an error.
+        """Yield previews followed by the final image and usage or an error.
 
         :param prompt: Validated generation prompt.
         :param options: Image dimensions and encoding.
@@ -114,6 +115,7 @@ class ImageEventStream(StreamingResponse):
                 )
             image = await task
             kind = "image_generation.completed"
+            usage = ImageUsage.from_generation(image.usage)
             yield event_frame(
                 {
                     **metadata,
@@ -121,6 +123,7 @@ class ImageEventStream(StreamingResponse):
                     "created_at": int(time()),
                     "size": f"{image.width}x{image.height}",
                     "b64_json": b64encode(image.data).decode("ascii"),
+                    **({"usage": usage.model_dump()} if usage is not None else {}),
                 },
                 event=kind,
             )

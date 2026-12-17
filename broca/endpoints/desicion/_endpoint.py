@@ -20,8 +20,11 @@ from ._request import CreateDecisionRequest, DecisionImage, DecisionToolOutput
 from ._response import (
     ChoiceAnswer,
     DecisionChoiceProbability,
+    DecisionInputTokensDetails,
+    DecisionOutputTokensDetails,
     DecisionResponse,
     DecisionScoreProbability,
+    DecisionUsage,
     PredicateAnswer,
     ScoreAnswer,
 )
@@ -34,7 +37,7 @@ async def create_decision(body: CreateDecisionRequest) -> DecisionResponse:
     """Evaluate predicate, choice, and score questions over shared evidence.
 
     :param body: Model, shared evidence, and ordered questions.
-    :returns: The answers in question order.
+    :returns: The answers in question order and aggregate token usage.
     :raises HTTPException: If the input or configured model cannot be used.
     """
     require_loaded_model(decision._model, body.model)
@@ -125,11 +128,15 @@ async def create_decision(body: CreateDecisionRequest) -> DecisionResponse:
         definitions.append(definition)
 
     answers: list[PredicateAnswer | ChoiceAnswer | ScoreAnswer] = []
+    input_tokens = 0
     for question, definition in zip(body.questions, definitions, strict=True):
         result = await run_inference(
             decision._model,
             decision.infer(DecisionRequest(state=state, decision=definition)),
         )
+        if result.input_tokens is None:
+            raise HTTPException(503, "Decision token usage is unavailable.")
+        input_tokens += result.input_tokens
         if question.type == "predicate" and result.kind == "noul":
             answers.append(
                 PredicateAnswer(
@@ -188,4 +195,16 @@ async def create_decision(body: CreateDecisionRequest) -> DecisionResponse:
             raise HTTPException(
                 503, "The model returned an unexpected decision result."
             )
-    return DecisionResponse(model=body.model, answers=answers)
+    return DecisionResponse(
+        model=body.model,
+        answers=answers,
+        usage=DecisionUsage(
+            input_tokens=input_tokens,
+            input_tokens_details=DecisionInputTokensDetails(
+                cached_tokens=0, cache_write_tokens=0
+            ),
+            output_tokens=0,
+            output_tokens_details=DecisionOutputTokensDetails(reasoning_tokens=0),
+            total_tokens=input_tokens,
+        ),
+    )

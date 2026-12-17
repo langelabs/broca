@@ -119,6 +119,15 @@ uv run --locked uvicorn app:app --host 127.0.0.1 --port 9001
 The router mounts the inference API under `/v1` and FastAPI serves interactive
 API docs at `http://localhost:9001/docs`.
 
+Image generation returns token `usage` in the JSON response or the final
+`image_generation.completed` event. Speech streaming includes it in the final
+`speech.audio.done` event. Binary speech and video responses carry the same
+JSON counts in the `X-Broca-Usage` response header.
+
+Media usage counts the unpadded text prompt. Speech output counts the generated
+acoustic codes decoded into the audio. Image and video diffusion produce
+continuous latents, so their discrete output token count is zero.
+
 ### Run the published package or container
 
 Install a published version with `pip install broca`, then start the server with

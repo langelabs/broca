@@ -40,9 +40,10 @@ def test_bark_audio_encodings(
     :param throughput_clock: Close the second containing the encoded audio.
     """
     runtime = Mock()
-    runtime.processor.return_value = {}
+    runtime.processor.return_value = {"attention_mask": torch.tensor([[1, 1, 0]])}
     runtime.model.device = torch.device("cpu")
     runtime.model.generate.return_value = torch.sin(torch.arange(12_000) * 0.03)
+    runtime.model.output_tokens = 24
     runtime.model.generation_config.to_dict.return_value = {"sample_rate": 24_000}
     pipeline = AudioPipeline()
     monkeypatch.setattr(pipeline, "_runtime", runtime)
@@ -54,6 +55,9 @@ def test_bark_audio_encodings(
     assert result.media_type == media_type
     assert result.sample_rate == 24_000
     assert result.duration_seconds == 0.5
+    assert result.usage is not None
+    assert result.usage.input_tokens == 2
+    assert result.usage.output_tokens == 24
     with av.open(BytesIO(result.data), format=demuxer) as container:
         assert next(container.decode(audio=0)).samples > 0
     throughput_clock(1)

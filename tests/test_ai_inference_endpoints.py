@@ -1,6 +1,7 @@
 """Exercise HTTP request and response mapping at the inference exports."""
 
 from base64 import b64decode
+from json import loads
 from struct import unpack
 from unittest.mock import AsyncMock
 
@@ -10,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from broca.endpoints import router
 from broca.inference import audio, decision, embedding, images, text, video
+from broca.inference._usage import MediaUsage
 from broca.inference.audio._types import AudioResult
 from broca.inference.decision.types import ChoiceResult, NoulResult, ScoreResult
 from broca.inference.embedding.types import EmbeddingResult
@@ -102,7 +104,7 @@ def test_chat_rejects_remote_media(client: TestClient) -> None:
 def test_speech(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, stream_format: str
 ) -> None:
-    """Deliver encoded audio through the requested response transport."""
+    """Deliver encoded audio and usage through the requested response transport."""
     infer = AsyncMock(
         return_value=AudioResult(
             data=b"audio",
@@ -110,6 +112,7 @@ def test_speech(
             sample_rate=24000,
             channels=1,
             duration_seconds=1.0,
+            usage=MediaUsage(input_tokens=3, output_tokens=24),
         )
     )
     monkeypatch.setattr(audio, "infer", infer)
@@ -126,23 +129,36 @@ def test_speech(
     assert response.status_code == 200, response.text
     assert infer.call_args.args == ("Hello",)
     assert infer.call_args.kwargs["options"].output_format == "mp3"
+    usage = {"input_tokens": 3, "output_tokens": 24, "total_tokens": 27}
     if stream_format == "sse":
         assert "speech.audio.delta" in response.text
         assert "YXVkaW8=" in response.text
         assert "speech.audio.done" in response.text
+        events = [
+            loads(line[6:])
+            for line in response.text.splitlines()
+            if line.startswith("data: ")
+        ]
+        assert events[-1]["usage"] == usage
     else:
         assert response.headers["content-type"] == "audio/mpeg"
         assert response.content == b"audio"
+        assert loads(response.headers["X-Broca-Usage"]) == usage
 
 
 def test_decisions(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Return predicate, choice, and score results in question order."""
+    """Return ordered decisions and aggregate usage across all questions."""
     infer = AsyncMock(
         side_effect=[
-            NoulResult(probability_yes=0.8),
-            ChoiceResult(selected_id="1", probabilities={"0": 0.3, "1": 0.7}),
+            NoulResult(input_tokens=11, probability_yes=0.8),
+            ChoiceResult(
+                input_tokens=18, selected_id="1", probabilities={"0": 0.3, "1": 0.7}
+            ),
             ScoreResult(
-                score=0.2, normalized_score=0.2, probabilities={"0": 0.8, "1": 0.2}
+                input_tokens=31,
+                score=0.2,
+                normalized_score=0.2,
+                probabilities={"0": 0.8, "1": 0.2},
             ),
         ]
     )
@@ -182,7 +198,15 @@ def test_decisions(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
         call.args[0].state == "The sunflower is thriving."
         for call in infer.call_args_list
     )
-    result = response.json()["answers"]
+    data = response.json()
+    assert data["usage"] == {
+        "input_tokens": 60,
+        "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
+        "output_tokens": 0,
+        "output_tokens_details": {"reasoning_tokens": 0},
+        "total_tokens": 60,
+    }
+    result = data["answers"]
     assert result[0] == {"type": "predicate", "name": "growing", "probability": 0.8}
     assert result[1]["choice"] == "sunflower"
     assert result[2]["probabilities"][0] == {
@@ -226,10 +250,14 @@ def test_embeddings(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None
 def test_images(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, stream: bool
 ) -> None:
-    """Use the same public image inference export for JSON and events."""
+    """Report image usage in JSON and the final streaming event."""
     infer = AsyncMock(
         return_value=ImageResult(
-            data=b"image", media_type="image/png", width=1024, height=1024
+            data=b"image",
+            media_type="image/png",
+            width=1024,
+            height=1024,
+            usage=MediaUsage(input_tokens=9, output_tokens=0),
         )
     )
     monkeypatch.setattr(images, "infer", infer)
@@ -239,15 +267,28 @@ def test_images(
 
     assert response.status_code == 200, response.text
     assert infer.call_args.args == ("An apple",)
+    usage = {
+        "input_tokens": 9,
+        "output_tokens": 0,
+        "total_tokens": 9,
+        "input_tokens_details": {"text_tokens": 9, "image_tokens": 0},
+    }
     if stream:
         assert "image_generation.completed" in response.text
         assert "aW1hZ2U=" in response.text
+        events = [
+            loads(line[6:])
+            for line in response.text.splitlines()
+            if line.startswith("data: ")
+        ]
+        assert events[-1]["usage"] == usage
     else:
         assert response.json()["data"][0]["b64_json"] == "aW1hZ2U="
+        assert response.json()["usage"] == usage
 
 
 def test_video(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Return MP4 directly and adapt the requested duration to Wan frames."""
+    """Return MP4 directly with usage and adapt the requested duration to Wan frames."""
     infer = AsyncMock(
         return_value=VideoResult(
             data=b"mp4",
@@ -256,6 +297,7 @@ def test_video(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
             height=1280,
             num_frames=97,
             fps=24,
+            usage=MediaUsage(input_tokens=5, output_tokens=0),
         )
     )
     monkeypatch.setattr(video, "infer", infer)
@@ -272,6 +314,11 @@ def test_video(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     assert response.status_code == 200, response.text
     assert response.headers["content-type"] == "video/mp4"
     assert response.content == b"mp4"
+    assert loads(response.headers["X-Broca-Usage"]) == {
+        "input_tokens": 5,
+        "output_tokens": 0,
+        "total_tokens": 5,
+    }
     assert infer.call_args.args == ("A passing train",)
     assert infer.call_args.kwargs["image"] == b"reference"
     options = infer.call_args.kwargs["options"]

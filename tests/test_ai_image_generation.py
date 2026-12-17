@@ -104,6 +104,8 @@ def test_disconnected_generation_stops_at_next_denoising_step(
     class Runtime:
         """Model a FLUX runtime advancing to one denoising step."""
 
+        text_encoder = torch.nn.Identity()
+
         def __call__(self, **_kwargs: object) -> None:
             """Signal a disconnected client and call the active step callback."""
             stopped.set()

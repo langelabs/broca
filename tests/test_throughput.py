@@ -2,10 +2,12 @@
 
 import asyncio
 from collections.abc import Callable
+from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+import torch
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -14,6 +16,29 @@ from broca.inference.video import VideoPipeline
 from broca.inference.video._types import VideoOptions
 from broca.server import app
 from broca.system.throughput import ThroughputSample, ThroughputTracker
+
+
+def diffusion_runtime(result: object, *, positional_mask: bool = False) -> Mock:
+    """Supply media after simulating prompt and negative-prompt encoding.
+
+    :param result: Output from the stubbed diffusion model.
+    :param positional_mask: Use the Wan encoder calling convention.
+    :returns: The runtime stub with an instrumentable text encoder.
+    """
+    encoder = torch.nn.Module()
+    encoder.forward = Mock()
+
+    def generate(**_options: object) -> object:
+        """Pass padded prompts through the text encoder before returning the media."""
+        prompt_mask = torch.tensor([[1, 1, 1, 0]])
+        if positional_mask:
+            encoder(torch.tensor([[1, 2, 3, 0]]), prompt_mask)
+            encoder(torch.tensor([[0, 0, 0, 0]]), torch.tensor([[1, 0, 0, 0]]))
+        else:
+            encoder(attention_mask=prompt_mask)
+        return result
+
+    return Mock(side_effect=generate, text_encoder=encoder)
 
 
 def test_throughput_history_closes_seconds_and_fills_idle_gaps(
@@ -73,9 +98,11 @@ def test_system_throughput_reads_the_shared_image_pipeline(
     """
     pipeline = images.ImagePipeline()
     monkeypatch.setattr(images, "pipeline", pipeline)
-    runtime = Mock(return_value=[Image.new("RGB", (16, 16))])
+    runtime = diffusion_runtime([Image.new("RGB", (16, 16))])
     monkeypatch.setattr(pipeline, "_runtime", runtime)
-    asyncio.run(pipeline.infer("A teapot"))
+    image = asyncio.run(pipeline.infer("A teapot"))
+    assert image.usage is not None
+    assert image.usage.total_tokens == 3
     assert pipeline.unload()
     throughput_clock(1)
 
@@ -92,23 +119,37 @@ def test_system_throughput_reads_the_shared_image_pipeline(
     }
 
 
+@pytest.mark.parametrize("use_reference", [False, True])
 def test_video_throughput_counts_playback_seconds(
-    monkeypatch: pytest.MonkeyPatch, throughput_clock: Callable[[float], None]
+    monkeypatch: pytest.MonkeyPatch,
+    throughput_clock: Callable[[float], None],
+    use_reference: bool,
 ) -> None:
     """Count the actual encoded frame count divided by the playback rate.
 
     :param monkeypatch: Supply a fixed sequence of video frames at the model boundary.
     :param throughput_clock: Close the second containing the encoded video.
+    :param use_reference: Condition the video on a reference image.
     """
     pipeline = VideoPipeline()
     frames = [Image.new("RGB", (16, 16)) for _ in range(5)]
-    runtime = Mock(return_value=SimpleNamespace(frames=[frames]))
+    runtime = diffusion_runtime(SimpleNamespace(frames=[frames]), positional_mask=True)
     runtime.vae_scale_factor_spatial = 8
     runtime.transformer.config.patch_size = (1, 2, 2)
     monkeypatch.setattr(pipeline, "_runtime", runtime)
-    asyncio.run(
-        pipeline.infer("A teapot", options=VideoOptions(width=16, height=16, fps=4))
+    reference = BytesIO()
+    if use_reference:
+        frames[0].save(reference, format="PNG")
+        monkeypatch.setattr(pipeline, "_image_runtime", runtime)
+    video = asyncio.run(
+        pipeline.infer(
+            "A teapot",
+            image=reference.getvalue() if use_reference else None,
+            options=VideoOptions(width=16, height=16, fps=4),
+        )
     )
+    assert video.usage is not None
+    assert video.usage.total_tokens == 3
     throughput_clock(1)
 
     history = pipeline.throughput_history()

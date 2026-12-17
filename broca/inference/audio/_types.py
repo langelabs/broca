@@ -11,6 +11,8 @@ from pydantic import (
     PositiveInt,
 )
 
+from .._usage import MediaUsage
+
 
 AudioFormat = Literal["mp3", "opus", "aac", "flac", "wav", "pcm"]
 AudioMediaType = Literal[
@@ -53,3 +55,4 @@ class AudioResult(BaseModel):
     channels: PositiveInt
     duration_seconds: PositiveFloat
     seed: NonNegativeInt | None = None
+    usage: MediaUsage | None = None
