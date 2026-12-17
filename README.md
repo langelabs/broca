@@ -133,6 +133,9 @@ continuous latents, so their discrete output token count is zero.
 Install a published version with `pip install broca`, then start the server with
 `python -m broca`.
 
+On macOS, use the [LaunchAgent setup](runtime/apple/README.md) to start Broca at
+login and run it in the background.
+
 The Docker image runs on Linux x86-64. This command persists downloaded models
 in the `broca-models` volume and exposes the server on localhost.
 
