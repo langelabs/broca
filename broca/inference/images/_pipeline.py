@@ -17,6 +17,7 @@ from PIL import Image
 from ...ai_model import AiModel
 from .._pipelines import Flux3Pipeline
 from .._pipelines.flux3 import flux_step_callback
+from .._usage import MediaUsage, count_prompt_tokens
 from ._model import _model
 from .types import ImageOptions, ImagePreviewCallback, ImageResult, RasterFormat
 
@@ -65,7 +66,7 @@ class ImagePipeline(Flux3Pipeline[str, ImageResult]):
         :param partial_images: Maximum number of intermediate images to decode.
         :param on_preview: Worker-thread callback receiving indexed encoded previews.
         :param cancelled: Signal to stop inference if the caller disconnects.
-        :returns: Encoded image bytes with format and pixel dimensions.
+        :returns: Encoded image, format, pixel dimensions, and prompt token usage.
         :raises ValueError: If the prompt is blank or image dimensions are invalid.
         :raises CancelledError: If the caller disconnects before generation finishes.
         """
@@ -129,7 +130,10 @@ class ImagePipeline(Flux3Pipeline[str, ImageResult]):
         )
         token = flux_step_callback.set(on_step if track_steps else None)
         try:
-            with torch.inference_mode():
+            with (
+                torch.inference_mode(),
+                count_prompt_tokens(runtime.text_encoder) as counts,
+            ):
                 image = cast(
                     list[Image.Image],
                     runtime(
@@ -153,6 +157,7 @@ class ImagePipeline(Flux3Pipeline[str, ImageResult]):
             width=image.width,
             height=image.height,
             seed=seed,
+            usage=MediaUsage(input_tokens=int(counts[0].item()), output_tokens=0),
         )
         self._record_throughput(1)
         return result

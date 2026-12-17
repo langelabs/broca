@@ -10,6 +10,7 @@ from PIL import Image
 
 from ...ai_model import AiModel
 from .._pipelines import WanPipeline
+from .._usage import MediaUsage, count_prompt_tokens
 from ._model import _model
 from ._types import VideoOptions, VideoResult
 
@@ -38,7 +39,7 @@ class VideoPipeline(WanPipeline[str, VideoResult]):
         :param prompt: Nonblank description of the requested video.
         :param image: Optional encoded image used to condition the first frame.
         :param options: Optional generation overrides and output encoding.
-        :returns: Encoded video bytes with format, frame size, count, and rate.
+        :returns: Encoded video, playback metadata, and prompt token usage.
         :raises ValueError: If the prompt, dimensions, or frame count are invalid.
         """
         runtime = self.runtime
@@ -88,7 +89,10 @@ class VideoPipeline(WanPipeline[str, VideoResult]):
             "generator": generator,
             "output_type": "pil",
         }
-        with torch.inference_mode():
+        with (
+            torch.inference_mode(),
+            count_prompt_tokens(runtime.text_encoder) as counts,
+        ):
             if image is None:
                 result = runtime(**generation)
             else:
@@ -119,6 +123,7 @@ class VideoPipeline(WanPipeline[str, VideoResult]):
             num_frames=len(frames),
             fps=float(rate),
             seed=seed,
+            usage=MediaUsage(input_tokens=int(counts[0].item()), output_tokens=0),
         )
         self._record_throughput(video.num_frames / video.fps)
         return video

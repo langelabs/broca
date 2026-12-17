@@ -2,7 +2,15 @@
 
 from typing import Annotated, Literal, TypeAlias
 
-from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, JsonValue, PositiveInt
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    FiniteFloat,
+    JsonValue,
+    NonNegativeInt,
+    PositiveInt,
+)
 
 Probability: TypeAlias = Annotated[FiniteFloat, Field(ge=0, le=1)]
 
@@ -81,29 +89,31 @@ class DecisionOptions(BaseModel):
     document_length: PositiveInt | None = None
 
 
-class ChoiceResult(BaseModel):
-    """Return the selected candidate and probabilities keyed by candidate ID."""
+class DecisionResultBase(BaseModel):
+    """Carry accounting data alongside a typed prediction."""
 
     model_config = ConfigDict(extra="forbid")
+
+    input_tokens: NonNegativeInt | None = Field(default=None, exclude=True)
+
+
+class ChoiceResult(DecisionResultBase):
+    """Return the selected candidate and probabilities keyed by candidate ID."""
 
     kind: Literal["choice"] = "choice"
     selected_id: str
     probabilities: dict[str, Probability] = Field(min_length=1)
 
 
-class NoulResult(BaseModel):
+class NoulResult(DecisionResultBase):
     """Return the probability of the authored yes condition."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["noul"] = "noul"
     probability_yes: Probability
 
 
-class ScoreResult(BaseModel):
+class ScoreResult(DecisionResultBase):
     """Return the expected rubric score and candidate probabilities."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["score"] = "score"
     score: FiniteFloat

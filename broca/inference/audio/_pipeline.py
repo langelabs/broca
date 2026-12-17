@@ -8,6 +8,7 @@ import torch
 
 from ...ai_model import AiModel
 from .._pipelines import BarkPipeline
+from .._usage import MediaUsage
 from ._model import _model
 from ._types import AudioFormat, AudioMediaType, AudioOptions, AudioResult, AudioVoice
 
@@ -45,7 +46,7 @@ class AudioPipeline(BarkPipeline[str, AudioResult]):
         :param text: Nonblank text to synthesize.
         :param voice: Optional Bark voice preset.
         :param options: Optional overrides of configured generation defaults.
-        :returns: Encoded audio with format and playback metadata.
+        :returns: Encoded audio with playback metadata and token usage.
         :raises ValueError: If the text is blank or the preset is not built in.
         """
         runtime = self.runtime
@@ -107,6 +108,10 @@ class AudioPipeline(BarkPipeline[str, AudioResult]):
             channels=1,
             duration_seconds=frame.samples / sample_rate,
             seed=seed,
+            usage=MediaUsage(
+                input_tokens=int(inputs["attention_mask"].sum().item()),
+                output_tokens=runtime.model.output_tokens,
+            ),
         )
         self._record_throughput(result.duration_seconds)
         return result

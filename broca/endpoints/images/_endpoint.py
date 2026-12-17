@@ -10,7 +10,7 @@ from ...inference import images
 from ...inference.images.types import ImageOptions, RasterFormat
 from .._inference import meshed_inference, require_loaded_model, run_inference
 from ._request import ImageGenerationRequest
-from ._response import GeneratedImage, ImageGenerationResponse
+from ._response import GeneratedImage, ImageGenerationResponse, ImageUsage
 from ._router import images_router, images_tool_group
 from ._stream import ImageEventStream
 
@@ -28,7 +28,7 @@ async def create_image(
     """Generate one image in the JSON or server-sent event format.
 
     :param body: Prompt and image output settings.
-    :returns: Generated images or server-sent image events.
+    :returns: Generated images and token usage, as JSON or server-sent events.
     :raises HTTPException: If the model is unavailable or inference fails.
     """
     require_loaded_model(images._model, body.model)
@@ -53,4 +53,5 @@ async def create_image(
         background="opaque",
         output_format=options.output_format,
         size=f"{image.width}x{image.height}",
+        usage=ImageUsage.from_generation(image.usage),
     )

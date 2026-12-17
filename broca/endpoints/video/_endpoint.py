@@ -7,6 +7,7 @@ from fastapi import Form, HTTPException
 from ...inference import video
 from ...inference.video._types import VideoOptions
 from .._inference import meshed_inference, require_loaded_model, run_inference
+from .._usage import USAGE_RESPONSE_HEADERS, usage_headers
 from ._request import VideoRequest
 from ._response import VideoResponse
 from ._router import video_router, video_tool_group
@@ -19,7 +20,10 @@ _MAX_REFERENCE_BYTES = 10 * 1024 * 1024
     response_class=VideoResponse,
     responses={
         200: {
-            "content": {"video/mp4": {"schema": {"type": "string", "format": "binary"}}}
+            "headers": USAGE_RESPONSE_HEADERS,
+            "content": {
+                "video/mp4": {"schema": {"type": "string", "format": "binary"}}
+            },
         }
     },
 )
@@ -30,7 +34,7 @@ async def create_video(
     """Generate an MP4 from multipart form fields and an optional uploaded image.
 
     :param body: Prompt, output dimensions, duration, and optional reference image.
-    :returns: Encoded MP4 bytes.
+    :returns: Encoded MP4 bytes with token usage in a response header.
     :raises HTTPException: If the model, generation settings, or upload are invalid.
     """
     model = video._model
@@ -72,4 +76,4 @@ async def create_video(
     result = await run_inference(
         model, video.infer(body.prompt, image=image, options=options)
     )
-    return VideoResponse(result.data)
+    return VideoResponse(result.data, headers=usage_headers(result.usage))

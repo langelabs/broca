@@ -3,6 +3,8 @@
 import json
 
 from pydantic import JsonValue, TypeAdapter
+from torch import Tensor
+from torch.nn import Module
 
 from ...ai_model import AiModel
 from .._pipelines import BekkoPipeline
@@ -32,8 +34,9 @@ class DecisionPipeline(BekkoPipeline[DecisionRequest, DecisionResult]):
 
         :param request: JSON state and the decision instructions and candidates.
         :param options: Optional overrides of configured token limits and budget.
-        :returns: A result whose kind matches the requested decision kind.
+        :returns: A result with the requested decision kind and its input token count.
         :raises ValueError: If candidate IDs or score values are duplicated.
+        :raises RuntimeError: If the backend produces no token masks.
         """
         decision = request.decision
         criteria: list[JsonValue]
@@ -63,27 +66,49 @@ class DecisionPipeline(BekkoPipeline[DecisionRequest, DecisionResult]):
         config = (self.model.generation_options or {}).copy()
         if options is not None:
             config.update(options.model_dump(exclude_none=True, mode="json"))
-        result = self.runtime.predict(
-            {
-                "state_json": json.dumps(request.state, allow_nan=False),
-                "decisions": [
-                    {
-                        "id": "decision",
-                        "kind": "judgment",
-                        "type": decision.kind,
-                        "instructions_json": json.dumps(decision.instructions),
-                        "system_prompt": decision.system_prompt,
-                        "criteria": criteria,
-                    }
-                ],
-            },
-            **config,
-        )["decision"]
+
+        native_request: dict[str, JsonValue] = {
+            "state_json": json.dumps(request.state, allow_nan=False),
+            "decisions": [
+                {
+                    "id": "decision",
+                    "kind": "judgment",
+                    "type": decision.kind,
+                    "instructions_json": json.dumps(decision.instructions),
+                    "system_prompt": decision.system_prompt,
+                    "criteria": criteria,
+                }
+            ],
+        }
+        token_counts: list[Tensor] = []
+
+        def count_input_tokens(_module: Module, args: tuple[dict[str, Tensor]]) -> None:
+            """Count the unpadded tokens in each shared prefix and candidate.
+
+            :param _module: Bekko's scoring module.
+            :param args: Collated features already truncated by Bekko.
+            """
+            (features,) = args
+            token_counts.append(
+                features["prefix_mask"].sum() + features["doc_mask"].sum()
+            )
+
+        runtime = self.runtime
+        with runtime[0].register_forward_pre_hook(count_input_tokens):
+            result = runtime.predict(native_request, **config)["decision"]
+        if not token_counts:
+            raise RuntimeError("Bekko returned a decision without scored input tokens.")
         if decision.kind == "noul":
             result.pop("probabilities", None)
         if decision.kind == "score":
             result.pop("values", None)
-        return result_adapter.validate_python({"kind": decision.kind, **result})
+        return result_adapter.validate_python(
+            {
+                "kind": decision.kind,
+                **result,
+                "input_tokens": sum(int(count.item()) for count in token_counts),
+            }
+        )
 
 
 pipeline = DecisionPipeline()

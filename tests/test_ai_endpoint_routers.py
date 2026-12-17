@@ -25,6 +25,7 @@ from broca import broca_mesh_router, endpoints
 from broca.endpoints._mesh import MeshHttpResponse
 from broca.endpoints.audio._request import SpeechRequest
 from broca.inference import MODELS, audio, get_pipeline
+from broca.inference._usage import MediaUsage
 from broca.inference.audio._types import AudioResult
 
 ENDPOINT_PACKAGES = (
@@ -198,15 +199,16 @@ def test_mesh_inference_discovery_follows_each_model_runtime(
 
 @requires_mesh_tool_options
 def test_mesh_speech_uses_a_peer_after_unload(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Serialize buffered audio locally and delegate the same tool after unload.
+    """Serialize audio and usage locally and delegate the tool after unload.
 
     :param monkeypatch: Stub the local audio runtime and model output.
     """
     node = MeshRouter()
     node.add_tool_group(endpoints.audio_tool_group)
     peer = MeshRouter()
+    usage = MediaUsage(input_tokens=2, output_tokens=24)
     local_result = MeshHttpResponse(
-        status_code=200, media_type="audio/mpeg", body_base64="bG9jYWw="
+        status_code=200, media_type="audio/mpeg", body_base64="bG9jYWw=", usage=usage
     )
     peer_result = MeshHttpResponse(
         status_code=200, media_type="audio/mpeg", body_base64="cmVtb3Rl"
@@ -249,6 +251,7 @@ def test_mesh_speech_uses_a_peer_after_unload(monkeypatch: pytest.MonkeyPatch) -
                 sample_rate=24000,
                 channels=1,
                 duration_seconds=1.0,
+                usage=usage,
             )
         ),
     )

@@ -9,6 +9,7 @@ from ...inference import audio
 from ...inference.audio._types import AudioOptions, AudioVoice
 from .._events import event_frame
 from .._inference import meshed_inference, require_loaded_model, run_inference
+from .._usage import USAGE_RESPONSE_HEADERS, usage_headers
 from ._request import SpeechRequest
 from ._response import SpeechResponse
 from ._router import audio_router, audio_tool_group
@@ -20,6 +21,7 @@ from ._router import audio_router, audio_tool_group
     responses={
         200: {
             "description": "Encoded speech or a stream of speech events.",
+            "headers": USAGE_RESPONSE_HEADERS,
             "content": {
                 "application/octet-stream": {
                     "schema": SpeechResponse.model_json_schema()
@@ -34,7 +36,7 @@ async def create_speech(body: SpeechRequest) -> Response:
     """Generate speech and return encoded audio or server-sent events.
 
     :param body: Speech input and output settings.
-    :returns: Raw audio bytes or server-sent speech events.
+    :returns: Raw audio or server-sent speech events with token usage.
     :raises HTTPException: If the voice, settings, or model are unavailable.
     """
     require_loaded_model(audio._model, body.model)
@@ -60,6 +62,9 @@ async def create_speech(body: SpeechRequest) -> Response:
         ),
     )
     if body.stream_format == "sse":
+        done: dict[str, object] = {"type": "speech.audio.done"}
+        if result.usage is not None:
+            done["usage"] = result.usage.model_dump()
         return StreamingResponse(
             iter(
                 (
@@ -70,11 +75,11 @@ async def create_speech(body: SpeechRequest) -> Response:
                         },
                         event="speech.audio.delta",
                     ),
-                    event_frame(
-                        {"type": "speech.audio.done"}, event="speech.audio.done"
-                    ),
+                    event_frame(done, event="speech.audio.done"),
                 )
             ),
             media_type="text/event-stream",
         )
-    return Response(result.data, media_type=result.media_type)
+    return Response(
+        result.data, media_type=result.media_type, headers=usage_headers(result.usage)
+    )
