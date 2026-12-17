@@ -1,5 +1,6 @@
 FROM ghcr.io/astral-sh/uv:0.13.9 AS uv
 
+# CUDA 13.2 and the PyTorch CUDA libraries use the Ubuntu 24.04 build toolchain.
 FROM ubuntu:24.04 AS build
 WORKDIR /build
 RUN apt-get update \
@@ -28,7 +29,7 @@ COPY broca/ broca/
 RUN uv python install --no-bin "$(cat .python-version)" \
     && uv --no-cache sync --managed-python --locked --no-default-groups --no-editable
 
-FROM ubuntu:24.04 AS runtime
+FROM ubuntu:26.04 AS runtime
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends ca-certificates libgomp1 libstdc++6 \
     && rm -rf /var/lib/apt/lists/* \
