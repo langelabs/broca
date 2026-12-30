@@ -48,21 +48,25 @@ EmbeddingInput: TypeAlias = (
 EmbeddingDimensions: TypeAlias = Literal[128, 256, 512, 768]
 
 
+EmbeddingTask: TypeAlias = Literal[
+    "preformatted",
+    "document",
+    "search_query",
+    "question_answering",
+    "fact_checking",
+    "code_retrieval",
+    "classification",
+    "clustering",
+    "similarity",
+]
+
+
 class EmbeddingOptions(BaseModel):
     """Select text task formatting and optional embedding output overrides."""
 
     model_config = ConfigDict(extra="forbid")
 
-    task: Literal[
-        "document",
-        "search_query",
-        "question_answering",
-        "fact_checking",
-        "code_retrieval",
-        "classification",
-        "clustering",
-        "similarity",
-    ] = "document"
+    task: EmbeddingTask = "document"
     dimensions: EmbeddingDimensions | None = None
     normalize: bool | None = None
 

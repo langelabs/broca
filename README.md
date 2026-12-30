@@ -84,6 +84,29 @@ The image and video defaults load quantized transformer weights from
 `unsloth/flux-3-image-klein-GGUF` and `unsloth/Wan2.2-TI2V-5B-GGUF`,
 respectively.
 
+### Choose an embedding task
+
+`POST /v1/embeddings` accepts an optional `task` for the whole batch. The default
+`document` adds `title: none | text: ` to each string, including input that looks
+like a prompt. Use `search_query` for plain search text, or `preformatted` to
+pass an exact string through unchanged, for example a document with a title.
+
+```json
+{
+  "model": "unsloth/embeddinggemma-2-GGUF",
+  "input": ["title: Account access | text: How to reset a forgotten password."],
+  "task": "preformatted"
+}
+```
+
+With the OpenAI Python client, pass `extra_body={"task": "preformatted"}`.
+Forward this field through any proxy. Use separate requests for different tasks,
+or supply a preformatted batch where each string already includes its instruction.
+Other task values are `classification`, `similarity`, `clustering`,
+`question_answering`, `fact_checking`, and `code_retrieval`. Broca applies the
+[EmbeddingGemma 2 instructions](https://gemma.ai/models/embeddinggemma/model-card-v2/)
+for those tasks. The Python pipeline accepts the same names via `EmbeddingOptions`.
+
 ### Read inference throughput
 
 Call `pipeline.throughput_history()` in Python or `GET /system/throughput` for

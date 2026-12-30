@@ -19,7 +19,7 @@ from ._router import embedding_router, embedding_tool_group
 async def create_embeddings(body: EmbeddingRequest) -> EmbeddingResponse:
     """Embed a text input or a batch of text inputs.
 
-    :param body: Text inputs, dimensions, and vector encoding.
+    :param body: Text inputs, shared task, dimensions, and vector encoding.
     :returns: Ordered vectors and the number of tokens processed.
     :raises HTTPException: If the runtime or request options are unsupported.
     """
@@ -33,7 +33,9 @@ async def create_embeddings(body: EmbeddingRequest) -> EmbeddingResponse:
                 422, "This model accepts text input in place of token IDs."
             )
     try:
-        options = EmbeddingOptions.model_validate({"dimensions": body.dimensions})
+        options = EmbeddingOptions.model_validate(
+            {"dimensions": body.dimensions, "task": body.task}
+        )
     except ValidationError as error:
         raise HTTPException(
             422, "Supported embedding dimensions are 128, 256, 512, and 768."

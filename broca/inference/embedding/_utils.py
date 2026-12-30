@@ -45,7 +45,7 @@ def prepare_request(
     )
     prepared: list[EmbeddingInput] = []
     for item in inputs:
-        if not isinstance(item, str):
+        if not isinstance(item, str) or options.task == "preformatted":
             prepared.append(item)
         elif options.task == "document":
             template = cast(

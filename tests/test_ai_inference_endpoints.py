@@ -3,7 +3,7 @@
 from base64 import b64decode
 from json import loads
 from struct import unpack
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import FastAPI
@@ -359,3 +359,57 @@ def test_chat_requires_a_loaded_model(
 
     assert response.status_code == expected_status
     infer.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("task", "prefix"),
+    [
+        (None, "title: none | text: "),
+        ("document", "title: none | text: "),
+        ("preformatted", ""),
+        ("search_query", "task: search result | query: "),
+        ("classification", "task: classification | query: "),
+        ("similarity", "task: sentence similarity | query: "),
+    ],
+)
+def test_embedding_task_reaches_runtime(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, task: str | None, prefix: str
+) -> None:
+    """Check the final batch at the native model boundary.
+
+    :param client: Local HTTP client.
+    :param monkeypatch: Substitute a recording runtime for model weights.
+    :param task: Explicit task or an omitted field.
+    :param prefix: Instruction the server should add before each input.
+    """
+
+    runtime = Mock()
+    runtime.embed.return_value = ([[1.0] * 768, [2.0] * 768], 10)
+    runtime.tokenize.return_value = [1] * 5
+    monkeypatch.setattr(embedding.pipeline, "_runtime", runtime)
+    inputs = ["title: Flight | text: Check in", "task: search result | query: 票 "]
+    response = client.post(
+        "/v1/embeddings",
+        json={
+            "model": embedding.pipeline.model.id,
+            "input": inputs,
+            **({"task": task} if task else {}),
+        },
+    )
+    assert response.status_code == 200, response.text
+    runtime.embed.assert_called_once_with(
+        [prefix + value for value in inputs], truncate=False, return_count=True
+    )
+    assert response.json()["usage"]["prompt_tokens"] == 10
+
+
+def test_embedding_task_rejects_unknown_value(client: TestClient) -> None:
+    """Reject unsupported instructions instead of silently embedding a document.
+
+    :param client: Local HTTP client.
+    """
+    response = client.post(
+        "/v1/embeddings",
+        json={"model": embedding.pipeline.model.id, "input": "text", "task": "typo"},
+    )
+    assert response.status_code == 422
